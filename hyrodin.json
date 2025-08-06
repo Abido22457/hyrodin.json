@@ -1,0 +1,226 @@
+{
+  "name": "Auto Video Reel Creator",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          {
+            "chatId": "={{$json[\"message\"][\"chat\"][\"id\"]}}",
+            "text": "Your video is being created... Please wait."
+          }
+        ]
+      },
+      "id": "Telegram Temp Msg",
+      "name": "Send Temp Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [450, 300],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram_cred",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "updates": ["={{$json[\"message\"][\"text\"]}}"]
+      },
+      "id": "Telegram Trigger",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram_cred",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{json:{ idea: $json[\"message\"][\"text\"] }}];"
+      },
+      "id": "Extract Idea",
+      "name": "Extract Idea",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Write a short, engaging script for a 15-20 second Instagram reel in English."
+          },
+          {
+            "role": "user",
+            "content": "={{$json[\"idea\"]}}"
+          }
+        ],
+        "maxTokens": 150
+      },
+      "id": "Generate Script",
+      "name": "Generate Script",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [850, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai_cred",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/text-to-speech/EXAVITQu4vr4xnSDxMaL", 
+        "responseFormat": "file",
+        "headers": {
+          "xi-api-key": "={{$credentials.elevenLabsApi}}",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "text": "={{$json[\"content\"]}}",
+          "voice_settings": {
+            "stability": 0.75,
+            "similarity_boost": 0.75
+          }
+        },
+        "options": {}
+      },
+      "id": "Text To Speech",
+      "name": "Text To Speech",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1050, 300],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "elevenlabs_cred",
+          "name": "ElevenLabs API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.pexels.com/v1/search?query={{$json[\"idea\"]}}&per_page=1",
+        "options": {},
+        "headers": {
+          "Authorization": "={{$credentials.pexelsApi}}"
+        }
+      },
+      "id": "Get Image",
+      "name": "Get Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.shotstack.io/stage/render",
+        "headers": {
+          "x-api-key": "={{$credentials.shotstackApi}}",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "timeline": {
+            "soundtrack": {
+              "src": "={{$binary.data}}"
+            },
+            "tracks": [
+              {
+                "clips": [
+                  {
+                    "asset": {
+                      "type": "image",
+                      "src": "={{$json[\"photos\"][0][\"src\"][\"medium\"]}}"
+                    },
+                    "start": 0,
+                    "length": 10,
+                    "effect": "zoomIn"
+                  },
+                  {
+                    "asset": {
+                      "type": "title",
+                      "text": "={{$json[\"content\"]}}",
+                      "style": "minimal",
+                      "animate": "fade"
+                    },
+                    "start": 0,
+                    "length": 10
+                  }
+                ]
+              }
+            ]
+          },
+          "output": {
+            "format": "mp4",
+            "resolution": "hd"
+          }
+        },
+        "options": {}
+      },
+      "id": "Create Video",
+      "name": "Create Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1450, 300]
+    },
+    {
+      "parameters": {
+        "updates": [
+          {
+            "chatId": "={{$json[\"message\"][\"chat\"][\"id\"]}}",
+            "text": "Here is your video:",
+            "attachments": [
+              {
+                "binaryProperty": "data",
+                "type": "document"
+              }
+            ]
+          }
+        ]
+      },
+      "id": "Send Video",
+      "name": "Send Video",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1650, 300],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram_cred",
+          "name": "Telegram Bot API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [[{"node": "Send Temp Message","type": "main","index": 0}]]
+    },
+    "Send Temp Message": {
+      "main": [[{"node": "Extract Idea","type": "main","index": 0}]]
+    },
+    "Extract Idea": {
+      "main": [[{"node": "Generate Script","type": "main","index": 0}]]
+    },
+    "Generate Script": {
+      "main": [[{"node": "Text To Speech","type": "main","index": 0},{"node": "Get Image","type": "main","index": 0}]]
+    },
+    "Text To Speech": {
+      "main": [[{"node": "Create Video","type": "main","index": 0}]]
+    },
+    "Get Image": {
+      "main": [[{"node": "Create Video","type": "main","index": 0}]]
+    },
+    "Create Video": {
+      "main": [[{"node": "Send Video","type": "main","index": 0}]]
+    }
+  },
+  "active": false
+}
